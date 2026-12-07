@@ -115,6 +115,8 @@ def main() -> None:
     ap.add_argument("--extra", nargs="*", default=[], help="额外数据，如 data/scraped_clean.csv（只读第一列 url）")
     ap.add_argument("--official-weight", type=float, default=5.0, help="官方样本的权重倍数")
     ap.add_argument("--section-reweight", action="store_true", help="按栏目把额外数据重新加权到官方分布")
+    ap.add_argument("--exclude", nargs="*", default=[],
+                    help="这些 CSV 里出现的截断后标题，从官方和额外训练数据中全部去掉（诚实评测用，如队友的 val20）")
     ap.add_argument("--val", default="data/val_split.csv")
     ap.add_argument("--clf", choices=["lr", "svm"], default="lr")
     ap.add_argument("--C", type=float, default=None, help="默认 lr=3, svm=0.3（5 折 CV 选出）")
@@ -128,6 +130,15 @@ def main() -> None:
     t0 = time.time()
     Xo, yo, Uo = load(args.train)
     Xe, ye, Ue = load(args.extra) if args.extra else ([], np.array([], dtype=int), [])
+    if args.exclude:
+        banned: set = set()
+        for p in args.exclude:
+            banned |= set(load([p])[0])
+        keep_o = [i for i, t in enumerate(Xo) if t not in banned]
+        keep_e = [i for i, t in enumerate(Xe) if t not in banned]
+        print(f"--exclude: 去掉官方 {len(Xo) - len(keep_o)} 条、额外 {len(Xe) - len(keep_e)} 条与 {args.exclude} 相同的标题")
+        Xo, yo, Uo = [Xo[i] for i in keep_o], yo[keep_o], [Uo[i] for i in keep_o]
+        Xe, ye, Ue = [Xe[i] for i in keep_e], ye[keep_e] if len(ye) else ye, [Ue[i] for i in keep_e]
     wo, we = sample_weights(yo, Uo, ye, Ue, args.official_weight, args.section_reweight)
     Xtr = Xo + Xe
     ytr = np.concatenate([yo, ye]).astype(int)

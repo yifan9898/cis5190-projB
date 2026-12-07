@@ -4,3 +4,5 @@ time,name,clf,C,train_files,extra_files,official_weight,section_reweight,n_train
 2026-11-23T13:11:16,tfidf_lr_rw20_video,lr,10.0,data/train_split.csv,data/scraped_clean.csv,20.0,True,135090,0.903,0.8812,0.0104
 2026-11-23T13:36:00,tfidf_meta_lr,lr,3.0,data/train_split.csv,data/scraped_clean.csv,5.0,True,135090,0.9509,0.8854,0.0103
 2026-11-23T15:41:45,tfidf_meta_lr_livenews,lr,3.0,data/train_split.csv,data/scraped_clean.csv,5.0,True,136125,0.9483,0.8875,0.0102
+2026-12-06T17:01:42,ours_honest_val20,lr,3.0,/Users/yifan/Desktop/519/data/splits/train80.csv,data/scraped_clean.csv,5.0,True,136118,0.951,0.8863,0.0102
+2026-12-06T17:02:26,ours_final_all,lr,3.0,data/url_train.csv,data/scraped_clean.csv,5.0,True,137085,0.9502,1.0,0.0
