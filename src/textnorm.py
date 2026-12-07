@@ -1,7 +1,7 @@
 """
-全项目唯一的 URL 截断实现。逻辑与官方 eval_project_b.py 的 _hide_answers 完全一致：
-只保留路径最后一段 → 去 .html 等后缀 → 按 - / _ 切词 → 丢掉含数字的词。
-训练、爬虫清洗、提交的 preprocess.py 都必须用这一份（提交时把函数复制进去）。
+The single URL-reduction implementation for the whole project. Same logic as _hide_answers in the official eval_project_b.py:
+keep the last path segment → strip .html etc. → split on - / _ → drop words containing digits.
+Training, crawl cleaning and the submitted preprocess.py must all use this one (the function is copied into the submission).
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlparse
 
 
 def reduce_url(url: str) -> str:
-    """完整链接或已截断链接 → '/word-word-word'（与排行榜测试输入同格式）"""
+    """Full or already-reduced link → '/word-word-word' (same format as the leaderboard test input)"""
     parsed = urlparse(str(url).strip())
     segments = [s for s in parsed.path.split("/") if s]
     last = unquote(segments[-1]) if segments else ""

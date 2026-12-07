@@ -1,13 +1,13 @@
 """
-Fox live-news（直播博客）URL 收集：Fox 官网 sitemap 不收录、也没有列表页，
-所以用 Internet Archive 的公开 CDX 接口查询"历史上被存档过的 foxnews.com/live-news/* 链接"。
-只取 URL 字符串和首次存档时间（近似发布时间），不抓任何页面内容。
+Collect Fox live-news (live blog) URLs. The foxnews.com sitemaps do not list them and there is no listing page,
+so we query the Internet Archive's public CDX API for "foxnews.com/live-news/* links that were ever archived".
+Only the URL string and first capture time (an approximate publish date) are kept; no page content is fetched.
 
-用法：
-  python scraping/fox_livenews_cdx.py --probe     # 只查 20 条看看格式
-  python scraping/fox_livenews_cdx.py             # 全量，结果存 data/raw/fox/livenews_cdx.csv
+Usage:
+  python scraping/fox_livenews_cdx.py --probe     # query only 20 rows to check the format
+  python scraping/fox_livenews_cdx.py             # full run, saved to data/raw/fox/livenews_cdx.csv
 
-输出列与 fox_sitemap.py 一致（url, lastmod, sitemap），build_dataset.py 会自动读入。
+Output columns match fox_sitemap.py (url, lastmod, sitemap), so build_dataset.py reads it automatically.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def query(limit: int, resume_key: str | None):
         "url": "foxnews.com/live-news/",
         "matchType": "prefix",
         "fl": "original,timestamp",
-        "collapse": "urlkey",          # 同一个 URL 只返回一次（最早的存档）
+        "collapse": "urlkey",          # return each URL once (earliest capture)
         "filter": "statuscode:200",
         "output": "json",
         "limit": str(limit),
@@ -42,7 +42,7 @@ def query(limit: int, resume_key: str | None):
         return [], None
     data = json.loads(r.text)
     rows, next_key = [], None
-    # 格式：[header, row, row, ..., [], [resumeKey]]
+    # Format: [header, row, row, ..., [], [resumeKey]]
     for item in data[1:]:
         if not item:
             continue
@@ -72,7 +72,7 @@ def main() -> None:
 
     if args.probe:
         rows, key = query(20, None)
-        print(f"[probe] 返回 {len(rows)} 条，有下一页: {bool(key)}")
+        print(f"[probe] returned {len(rows)} rows, next page: {bool(key)}")
         for orig, ts in rows:
             print("   ", ts, orig, "→", clean(orig))
         return
@@ -85,7 +85,7 @@ def main() -> None:
             u = clean(orig)
             if u and (u not in seen or ts < seen[u]):
                 seen[u] = ts
-        print(f"累计 {len(seen)} 条唯一 live-news URL", flush=True)
+        print(f"{len(seen)} unique live-news URLs so far", flush=True)
         if not key or not rows:
             break
     out = [{"url": u, "lastmod": f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}", "sitemap": "cdx"} for u, ts in sorted(seen.items())]
@@ -93,7 +93,7 @@ def main() -> None:
     years: dict[str, int] = {}
     for r in out:
         years[r["lastmod"][:4]] = years.get(r["lastmod"][:4], 0) + 1
-    print(f"完成：{len(out)} 条 → {OUT}\n按首次存档年份: {dict(sorted(years.items()))}")
+    print(f"Done: {len(out)} links → {OUT}\nBy first-capture year: {dict(sorted(years.items()))}")
 
 
 if __name__ == "__main__":

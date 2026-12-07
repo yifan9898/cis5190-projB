@@ -1,17 +1,17 @@
-# 环境
+# Environment
 .venv/
 __pycache__/
 *.pyc
 .DS_Store
 
-# 数据：全部不上传（可用 scraping/ 下的脚本重新生成），只保留说明文件
+# Data: never committed (regenerate with the scripts in scraping/); only the README is kept
 data/*
 !data/README.md
 
-# 模型权重与训练产物（可用训练脚本重新生成）
+# Model weights and training outputs (regenerate with the training scripts)
 runs/
 *.pt
 *.pth
 
-# 临时文件
+# Temporary files
 *.tmp

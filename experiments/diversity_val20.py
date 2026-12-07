@@ -1,13 +1,13 @@
 """
-检查我们的模型能不能给队友的三模型集成（EvelynGao233/519）增加多样性。
+Check whether our model adds diversity to the team's three-model ensemble (EvelynGao233/519).
 
-在队友 repo 的根目录运行（需要三个"诚实"权重：训练时去掉了 val20 的 TF-IDF / fastText / DistilBERT）：
+Run from the team repo root (needs three "honest" weights: TF-IDF / fastText / DistilBERT trained with val20 removed):
   python diversity_val20.py --ours ours_val20_probs.csv \
       --linear experiments/tmp.pt --nn submission_nn/model.pt --bert submission_bert/model.pt
 
-ours_val20_probs.csv：我们的模型在 val20 上的 P(NBC)，训练时已去掉 val20 的所有标题（诚实）。
-输出：每个模型的准确率、两两"错误重合度"、3 模型 vs 4 模型集成的准确率，
-以及在 959 条上的配对检验（McNemar），判断提升是否超出噪声。
+ours_val20_probs.csv: our model's P(NBC) on val20, trained with every val20 headline removed (honest).
+Output: each model's accuracy, pairwise "error overlap", accuracy of the 3-model vs 4-model ensemble,
+and a paired test (McNemar) on the 959 links to judge whether the gain exceeds noise.
 """
 import argparse
 import importlib.util
@@ -64,12 +64,12 @@ def main():
     pd.DataFrame({"url": urls, "y": y, **P}).to_csv("val20_member_probs.csv", index=False)
 
     err = {k: (v > 0.5) != y for k, v in P.items()}
-    print("单模型 val20 准确率:")
+    print("Single-model val20 accuracy:")
     for k in P:
         print(f"  {k:9s} {1 - err[k].mean():.4f}")
-    print("\n错误重合度（A 错的样本里 B 也错的比例；越低越互补）:")
+    print("\nError overlap (share of A's errors that B also gets wrong; lower = more complementary):")
     for x1, x2 in itertools.permutations(P, 2):
-        print(f"  {x1:9s} 错时 {x2:9s} 也错: {(err[x1] & err[x2]).sum() / max(err[x1].sum(), 1):.3f}")
+        print(f"  when {x1:9s} is wrong, {x2:9s} is also wrong: {(err[x1] & err[x2]).sum() / max(err[x1].sum(), 1):.3f}")
 
     def ens(keys):
         return np.mean([P[k] for k in keys], axis=0) > 0.5
@@ -77,15 +77,15 @@ def main():
     base = ens(["tfidf", "fasttext", "bert"])
     new = ens(["tfidf", "fasttext", "bert", "ours"])
     swap = ens(["ours", "fasttext", "bert"])
-    for name, pred in [("3 模型（现在提交的）", base), ("4 模型（+ours）", new), ("ours 替换 tfidf", swap)]:
+    for name, pred in [("3 models (current submission)", base), ("4 models (+ours)", new), ("ours replaces tfidf", swap)]:
         print(f"\n{name}: {(pred == y).mean():.4f}")
-    # McNemar：只看两个集成判断不一致的样本
+    # McNemar: only the links where the two ensembles disagree
     b = int(((base == y) & (new != y)).sum())
     c = int(((base != y) & (new == y)).sum())
-    print(f"\n3→4 模型：修正 {c} 条，弄错 {b} 条（净 {c - b:+d}）")
+    print(f"\n3→4 models: fixes {c}, breaks {b} (net {c - b:+d})")
     if b + c:
         chi2 = (abs(b - c) - 1) ** 2 / (b + c)
-        print(f"McNemar χ²={chi2:.2f}（>3.84 才算 p<0.05 显著）")
+        print(f"McNemar χ²={chi2:.2f} (>3.84 means p<0.05)")
 
 
 if __name__ == "__main__":

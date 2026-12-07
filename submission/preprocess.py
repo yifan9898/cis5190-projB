@@ -1,10 +1,10 @@
 """
-提交用 preprocess.py（自包含，不依赖项目里其他文件）。
+Submission preprocess.py (self-contained; does not depend on other project files).
 
 prepare_data(csv_path) -> (X, y)
-  X: list[str]  截断后的标题词，小写、空格分隔，例如 "trump signs border bill"
-  y: list[str]  'FoxNews' / 'NBC'；测试 CSV 里链接没有域名 → ''（后端不用 y）
-保证：每一行输出一个元素，顺序不变，绝不删行。
+  X: list[str]  reduced headline words, lowercase and space-separated, e.g. "trump signs border bill"
+  y: list[str]  'FoxNews' / 'NBC'; test CSV links have no domain → '' (the backend does not use y)
+Guarantee: one output per input row, order preserved, never drops a row.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlparse
 
 
 def reduce_url(url: str) -> str:
-    """与官方 eval 的 _hide_answers 完全一致（已在 4800 条上逐条验证）。对已截断的链接是幂等的。"""
+    """Identical to _hide_answers in the official eval (verified link by link on all 4,800). Idempotent on already-reduced links."""
     parsed = urlparse(str(url).strip())
     segments = [s for s in parsed.path.split("/") if s]
     last = unquote(segments[-1]) if segments else ""
@@ -45,7 +45,7 @@ def prepare_data(csv_path: str) -> Tuple[List[str], List[str]]:
     X: List[str] = []
     y: List[str] = []
     for row in rows:
-        if not row:  # 完全空白的行（csv.reader 给出 []），pandas 也不把它算作一行
+        if not row:  # completely blank line (csv.reader gives []); pandas does not count it as a row either
             continue
         url = row[0]
         X.append(url_to_text(url))

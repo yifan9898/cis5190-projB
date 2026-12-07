@@ -1,13 +1,13 @@
 """
-Fox News 链接收集：遍历 https://www.foxnews.com/sitemap.xml 里的 articles 分页 sitemap。
+Collect Fox News links by walking the paginated articles sitemaps listed in https://www.foxnews.com/sitemap.xml.
 
-用法（项目根目录下，已激活 .venv）：
-  python scraping/fox_sitemap.py --probe            # 先试抓索引 + 1 页，看结构对不对
-  python scraping/fox_sitemap.py                    # 全量抓所有 articles 分页（约 330 页，~10 分钟）
+Usage (from the project root, with .venv active):
+  python scraping/fox_sitemap.py --probe            # fetch the index + 1 page to check the structure
+  python scraping/fox_sitemap.py                    # full run over all articles pages (~330 pages, ~10 min)
   python scraping/fox_sitemap.py --types articles videos --max-pages 50
 
-每页结果存成 data/raw/fox/<type>_<page>.csv（url, lastmod, sitemap）；已存在的页自动跳过 → 可随时中断重跑。
-时间过滤不在这里做（统一在 build_dataset.py 里按 lastmod 筛），这里尽量全收。
+Each page is saved as data/raw/fox/<type>_<page>.csv (url, lastmod, sitemap); existing pages are skipped → safe to interrupt and rerun.
+No date filtering here (build_dataset.py filters on lastmod); this script collects everything it can.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ _LASTMOD = re.compile(r"<lastmod>\s*(.*?)\s*</lastmod>", re.S | re.I)
 
 
 def parse_sitemap(xml: str) -> list[dict]:
-    """解析 sitemap 或 sitemap index，返回 [{loc, lastmod}]。用正则而非 XML 库：对命名空间/小格式错误更宽容。"""
+    """Parse a sitemap or sitemap index and return [{loc, lastmod}]. Uses regex rather than an XML library to tolerate namespaces and small format errors."""
     out = []
     for _, body in _BLOCK.findall(xml):
         loc = _LOC.search(body)
@@ -40,7 +40,7 @@ def parse_sitemap(xml: str) -> list[dict]:
 
 
 def child_sitemaps(index_xml: str, types: list[str]) -> list[tuple[str, str, int]]:
-    """从索引里挑出指定 type 的子 sitemap，返回 [(url, type, page)]，按 page 排序。无 page 参数的记为 page=1。"""
+    """Pick the child sitemaps of the given types from the index and return [(url, type, page)] sorted by page. Entries without a page parameter count as page=1."""
     res = []
     for item in parse_sitemap(index_xml):
         q = parse_qs(urlparse(item["loc"]).query)
@@ -53,19 +53,19 @@ def child_sitemaps(index_xml: str, types: list[str]) -> list[tuple[str, str, int
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--types", nargs="+", default=["articles"], help="sitemap 类型，默认只要 articles")
-    ap.add_argument("--max-pages", type=int, default=0, help="每种类型最多抓多少页，0=全部")
+    ap.add_argument("--types", nargs="+", default=["articles"], help="sitemap types; default is articles only")
+    ap.add_argument("--max-pages", type=int, default=0, help="max pages per type, 0 = all")
     ap.add_argument("--delay", type=float, default=1.5)
-    ap.add_argument("--probe", action="store_true", help="只抓索引和第一个子 sitemap，打印样例")
+    ap.add_argument("--probe", action="store_true", help="fetch only the index and the first child sitemap and print samples")
     ap.add_argument("--start", default="2024-01",
-                    help="分页按时间从新到旧；连续 2 页的最新 lastmod 都早于这个月份就停止")
+                    help="pages run newest to oldest; stop after 2 consecutive pages whose newest lastmod is before this month")
     args = ap.parse_args()
 
     r = polite_get(INDEX_URL, delay=0)
     if r is None:
-        raise SystemExit("拿不到 sitemap 索引，检查网络/是否被封")
+        raise SystemExit("Could not fetch the sitemap index; check the network or whether we are blocked")
     children = child_sitemaps(r.text, args.types)
-    print(f"索引里找到 {len(children)} 个子 sitemap（types={args.types}）")
+    print(f"Found {len(children)} child sitemaps in the index (types={args.types})")
     if args.max_pages:
         children = [c for c in children if c[2] <= args.max_pages]
 
@@ -73,12 +73,12 @@ def main() -> None:
         url, t, page = children[0]
         rr = polite_get(url, delay=args.delay)
         items = parse_sitemap(rr.text) if rr else []
-        print(f"[probe] {url} → {len(items)} 条")
+        print(f"[probe] {url} → {len(items)} links")
         for it in items[:8]:
             print("   ", it["lastmod"], it["loc"])
         if items:
             lms = sorted(i["lastmod"] for i in items if i["lastmod"])
-            print(f"[probe] 这一页 lastmod 范围: {lms[0] if lms else '?'} ~ {lms[-1] if lms else '?'}")
+            print(f"[probe] lastmod range on this page: {lms[0] if lms else '?'} ~ {lms[-1] if lms else '?'}")
         return
 
     import csv
@@ -102,15 +102,15 @@ def main() -> None:
             total_new += len(rows)
             lms = sorted(x["lastmod"] for x in rows if x["lastmod"])
             rng = f"{lms[0][:10]}~{lms[-1][:10]}" if lms else "no-lastmod"
-            print(f"[{i}/{len(children)}] {t} p{page}: {len(rows)} 条 ({rng})  累计新增 {total_new}", flush=True)
-        # 这一页最新的日期都早于 --start → 计一次；连续两次就停止这个类型
+            print(f"[{i}/{len(children)}] {t} p{page}: {len(rows)} links ({rng})  new so far {total_new}", flush=True)
+        # The newest date on this page is before --start → count it; stop this type after two in a row
         if lms and lms[-1][:7] < args.start:
             old_streak[t] = old_streak.get(t, 0) + 1
             if old_streak[t] >= 2:
-                print(f"{t}: 连续 2 页早于 {args.start}，停止。")
+                print(f"{t}: 2 consecutive pages before {args.start}, stopping.")
         else:
             old_streak[t] = 0
-    print(f"完成。文件在 {OUT_DIR}")
+    print(f"Done. Files are in {OUT_DIR}")
 
 
 if __name__ == "__main__":

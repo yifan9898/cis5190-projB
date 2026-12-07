@@ -1,8 +1,8 @@
 """
-探测 Fox live-news（直播博客）在 Fox 官网上有没有可遍历的列表入口。
-只请求几页，打印每页能解析出多少 /live-news/ 链接、有没有翻页参数。
+Probe whether Fox live-news (live blogs) has a listing page on foxnews.com that can be walked.
+Requests only a few pages and prints how many /live-news/ links each one yields and whether it has a page parameter.
 
-用法：python scraping/fox_livenews_probe.py
+Usage: python scraping/fox_livenews_probe.py
 """
 from __future__ import annotations
 
@@ -23,11 +23,11 @@ def main() -> None:
     for u in CANDIDATES:
         r = polite_get(u, delay=1.5, retries=2)
         if r is None:
-            print(f"[x] {u} → 没拿到（404/被拒）")
+            print(f"[x] {u} → not fetched (404/refused)")
             continue
         links = sorted({urljoin(u, h).split("?")[0] for h in re.findall(r'href="([^"]*/live-news/[^"#]+)"', r.text)})
         pages = sorted(set(re.findall(r'[?&]page=(\d+)', r.text)), key=int)[:10]
-        print(f"[ok] {u} → HTML {len(r.text)} 字节，/live-news/ 链接 {len(links)} 条，页面里出现的 page= 参数: {pages}")
+        print(f"[ok] {u} → HTML {len(r.text)} bytes, {len(links)} /live-news/ links, page= params on page: {pages}")
         for l in links[:6]:
             print("     ", l)
 

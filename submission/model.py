@@ -1,14 +1,14 @@
 """
-提交用 model.py：哈希化的 词 1-2gram + 字符 2-5gram TF-IDF + slug 格式元特征 → 线性分类器，全部装在一个 torch nn.Module 里。
+Submission model.py: hashed word 1-2-gram + char 2-5-gram TF-IDF + slug-shape meta features → linear classifier, all inside one torch nn.Module.
 
-为什么这样设计
-- 后端只会把 model.pt 当 state_dict 加载，不能 pickle sklearn 对象。
-- 用哈希代替词表：特征 id = crc32("w:" + gram) % NUM_BUCKETS，无需存字符串，跨平台确定。
-- idf 存成 buffer；线性层用 EmbeddingBag(mode='sum', per_sample_weights=tfidf 值)，
-  等价于稀疏向量 · 权重矩阵，CPU 推理很快。
-- 训练在 sklearn 里做（experiments/train_linear.py），再把系数拷进来。特征提取函数两边共用这一份。
+Design rationale
+- The backend only loads model.pt as a state_dict, so sklearn objects cannot be pickled.
+- Hashing instead of a vocabulary: feature id = crc32("w:" + gram) % NUM_BUCKETS, so no strings are stored and ids are deterministic across platforms.
+- idf is stored as a buffer; the linear layer is EmbeddingBag(mode='sum', per_sample_weights=tf-idf values),
+  equivalent to sparse vector · weight matrix and fast on CPU.
+- Training is done in sklearn (experiments/train_linear.py) and the coefficients are copied in. Both sides share this feature function.
 
-输入：preprocess.py 给出的小写空格分隔文本。输出：'FoxNews' / 'NBC' 字符串列表。
+Input: lowercase space-separated text from preprocess.py. Output: list of 'FoxNews' / 'NBC' strings.
 """
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ from torch import nn
 NUM_BUCKETS = 2**19
 WORD_NGRAMS = (1, 2)
 CHAR_NGRAMS = (2, 5)
-LABELS = ["FoxNews", "NBC"]  # 输出类别顺序：index 1 = NBC
-META_SCALE = 1.0  # 元特征组（长度/首尾词等）L2 归一化后再乘的系数
+LABELS = ["FoxNews", "NBC"]  # output class order: index 1 = NBC
+META_SCALE = 1.0  # multiplier applied to the meta-feature group (length, first/last word, ...) after L2 normalization
 
 
 def _h(s: str) -> int:
@@ -32,9 +32,9 @@ def _h(s: str) -> int:
 
 
 def meta_tokens(words: List[str]) -> List[str]:
-    """slug 的格式特征（5 折 CV 上 +0.9 个点）：
-    词数、字符长度、最后一个词的长度（NBC slug 常在固定长度截断，末词是半截）、首词、末词、
-    是否出现孤立的 's'（NBC 把撇号转成 '-s-'，如 trump-s；Fox 一般写成 trumps）。"""
+    """Slug-shape features (+0.9 points in 5-fold CV):
+    word count, character length, length of the last word (NBC slugs are often cut at a fixed length, leaving a partial last word), first word, last word,
+    and whether a standalone 's' appears (NBC turns apostrophes into '-s-', e.g. trump-s; Fox usually writes trumps)."""
     if not words:
         return ["len=0"]
     text_len = len(" ".join(words))
@@ -46,14 +46,14 @@ def meta_tokens(words: List[str]) -> List[str]:
 
 
 def raw_features(text: str) -> List[Tuple[Dict[int, float], str]]:
-    """返回三组 (哈希id → 原始计数)：词 n-gram、字符 n-gram、元特征。每组分别 L2 归一化（同 sklearn FeatureUnion）。"""
+    """Return three groups of (hash id → raw count): word n-grams, char n-grams, meta features. Each group is L2-normalized separately (as in sklearn FeatureUnion)."""
     words = text.lower().split()
     wc: Counter = Counter()
     for n in range(WORD_NGRAMS[0], WORD_NGRAMS[1] + 1):
         for i in range(len(words) - n + 1):
             wc[_h("w:" + " ".join(words[i : i + n]))] += 1
     cc: Counter = Counter()
-    for w in words:  # 同 sklearn analyzer='char_wb'：每个词两侧补空格
+    for w in words:  # same as sklearn analyzer='char_wb': pad each word with spaces
         p = f" {w} "
         for n in range(CHAR_NGRAMS[0], CHAR_NGRAMS[1] + 1):
             for i in range(len(p) - n + 1):
@@ -63,8 +63,8 @@ def raw_features(text: str) -> List[Tuple[Dict[int, float], str]]:
 
 
 def tfidf_vector(text: str, idf: torch.Tensor | List[float]) -> Tuple[List[int], List[float]]:
-    """词/字符组：sublinear tf (1+log tf) × idf；元特征组：计数本身（不乘 idf）× META_SCALE。
-    每组分别 L2 归一化。哈希碰撞的特征在 EmbeddingBag(sum) 里直接相加（与训练端 csr 求和一致）。"""
+    """Word/char groups: sublinear tf (1+log tf) × idf; meta group: raw counts (no idf) × META_SCALE.
+    Each group is L2-normalized separately. Hash-colliding features are summed in EmbeddingBag(sum), matching the csr sum at training time."""
     ids: List[int] = []
     vals: List[float] = []
     for counts, kind in raw_features(text):
@@ -92,14 +92,14 @@ class Model(nn.Module):
             self.weight.weight.zero_()
 
     def logits(self, texts: Iterable[str]) -> torch.Tensor:
-        idf = self.idf.tolist()  # 一次性转 list，避免逐元素访问 tensor 的开销
+        idf = self.idf.tolist()  # convert to a list once to avoid per-element tensor access overhead
         all_ids: List[int] = []
         all_vals: List[float] = []
         offsets: List[int] = []
         for t in texts:
             offsets.append(len(all_ids))
             ids, vals = tfidf_vector(str(t), idf)
-            if not ids:  # 空输入：用 0 号桶、权重 0 占位
+            if not ids:  # empty input: use bucket 0 with weight 0 as a placeholder
                 ids, vals = [0], [0.0]
             all_ids.extend(ids)
             all_vals.extend(vals)

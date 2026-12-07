@@ -1,18 +1,18 @@
 # data/
 
-数据文件不进 git，按下面步骤重新生成（在项目根目录、激活 `.venv` 后执行）。
+Data files are not in git. Regenerate them with the steps below (from the project root, with `.venv` active).
 
-| 文件 | 来源 |
+| File | Source |
 |---|---|
-| `url_train.csv` | 课程提供（Drive 上的 Proj B Template），4800 条，单列 `url` |
-| `train_split.csv` / `val_split.csv` | 从 `url_train.csv` 按标签分层 80/20 切分，`random_state=42` |
+| `url_train.csv` | Provided by the course (Proj B Template on Drive), 4,800 rows, single `url` column |
+| `train_split.csv` / `val_split.csv` | Stratified 80/20 split of `url_train.csv` by label, `random_state=42` |
 | `raw/fox/articles_*.csv` | `python scraping/fox_sitemap.py --start 2024-01` |
-| `raw/fox/livenews_cdx.csv` | `python scraping/fox_livenews_cdx.py`（Internet Archive CDX，仅 URL） |
+| `raw/fox/livenews_cdx.csv` | `python scraping/fox_livenews_cdx.py` (Internet Archive CDX, URLs only) |
 | `raw/nbc/*.csv` | `python scraping/nbc_archive.py --start 2024-01 --end 2025-12` |
 | `raw/nbc_video/*.csv` | `python scraping/nbc_archive.py --kind videos --start 2024-01 --end 2025-12` |
 | `scraped_clean.csv` / `combined_train.csv` / `dataset_report.txt` | `python scraping/build_dataset.py` |
 
-切分代码：
+Split code:
 
 ```python
 import pandas as pd
